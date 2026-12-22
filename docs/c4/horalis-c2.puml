@@ -1,0 +1,38 @@
+@startuml horalis-c2
+!include <C4/C4_Container>
+LAYOUT_WITH_LEGEND()
+title Horalis - C2 Containers
+
+Person(equipe, "Equipe da clínica")
+System_Ext(app, "App do paciente", "Cliente da API")
+System_Ext(meta, "WhatsApp Cloud API (Meta)")
+System_Ext(twilio, "Twilio")
+System_Ext(sentry, "Sentry")
+
+System_Boundary(horalis, "Horalis") {
+  Container(nginx, "Servidor web", "nginx", "Arquivos estáticos e proxy para o PHP")
+  Container(web, "Aplicação", "PHP 8.2, Laravel 10, PHP-FPM", "Painel Blade e API v1")
+  Container(worker, "Worker", "php artisan queue:work", "Envia lembretes")
+  Container(scheduler, "Scheduler", "php artisan schedule:work", "Enfileira lembretes a cada 10 min")
+  ContainerDb(pg, "Banco de dados", "PostgreSQL", "Schema único com tenant_id")
+  ContainerDb(redis, "Redis", "Redis", "Fila, cache e sessão")
+  ContainerDb(s3, "Armazenamento de objetos", "S3 (S3Mock no desenvolvimento)", "Anexos")
+}
+
+Rel(equipe, nginx, "Usa o painel", "HTTPS")
+Rel(app, nginx, "Chama a API v1", "HTTPS/JSON")
+Rel(nginx, web, "Encaminha PHP", "FastCGI :9000")
+Rel(web, pg, "Lê e grava", "SQL/TCP 5432")
+Rel(web, redis, "Sessão e cache", "RESP/TCP 6379")
+Rel(web, s3, "Grava anexos e assina URLs", "API S3/HTTP(S)")
+Rel(equipe, s3, "Baixa anexo por URL pré-assinada", "HTTPS")
+Rel(scheduler, pg, "Seleciona agendamentos", "SQL/TCP 5432")
+Rel(scheduler, redis, "Publica jobs e locks", "RESP/TCP 6379")
+Rel(worker, redis, "Consome jobs", "RESP/TCP 6379")
+Rel(worker, pg, "Lê e marca envio", "SQL/TCP 5432")
+Rel(worker, meta, "Envia WhatsApp", "HTTPS/JSON")
+Rel(worker, twilio, "Envia SMS", "HTTPS/form")
+Rel(web, sentry, "Reporta exceções", "HTTPS")
+Rel(worker, sentry, "Reporta exceções", "HTTPS")
+Rel(scheduler, sentry, "Reporta exceções", "HTTPS")
+@enduml
